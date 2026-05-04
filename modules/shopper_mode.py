@@ -11,16 +11,70 @@ from prompts.rufus_persona import (
 
 
 def _parse_response_json(raw: str) -> dict:
-    """Extract JSON object from Groq response, stripping markdown fences if present."""
+    """
+    Extract JSON from Groq response with multi-level fallback.
+    LLMs occasionally produce malformed JSON (duplicate keys, trailing commas,
+    bad escapes). We try progressively looser strategies before giving up.
+    """
+    # Strip markdown fences
     text = re.sub(r"```(?:json)?\s*", "", raw).strip().rstrip("`").strip()
     start = text.find("{")
-    end = text.rfind("}") + 1
+    end   = text.rfind("}") + 1
     if start != -1 and end > start:
         text = text[start:end]
+
+    # ── Strategy 1: direct parse ──────────────────────────────────────────────
     try:
         return json.loads(text)
     except json.JSONDecodeError:
-        return {"message": raw, "products": []}
+        pass
+
+    # ── Strategy 2: fix common LLM JSON mistakes then re-parse ───────────────
+    fixed = text
+    fixed = re.sub(r",\s*([}\]])", r"\1", fixed)          # trailing commas
+    fixed = re.sub(r'([{,]\s*)""\s*:\s*"[^"]*"\s*:', r'\1', fixed)  # "" : "titletitle" :
+    fixed = re.sub(r':\s*"([^"]*)"(\s*"[^"]*"\s*:)', r': "\1",\2', fixed)  # missing comma
+    try:
+        return json.loads(fixed)
+    except json.JSONDecodeError:
+        pass
+
+    # ── Strategy 3: regex-extract message + products independently ───────────
+    result: dict = {"message": "", "products": []}
+
+    msg_m = re.search(r'"message"\s*:\s*"((?:[^"\\]|\\.)*)"', text, re.DOTALL)
+    if msg_m:
+        result["message"] = msg_m.group(1).replace('\\"', '"').replace('\\n', '\n')
+
+    for obj_str in re.findall(r'\{[^{}]+\}', text):
+        obj_str = re.sub(r",\s*}", "}", obj_str)
+        try:
+            obj = json.loads(obj_str)
+            if "title" in obj or "url" in obj:
+                result["products"].append(obj)
+            continue
+        except json.JSONDecodeError:
+            pass
+        # Extract individual fields from the broken object
+        def _field(key: str) -> str:
+            m = re.search(rf'"{key}[^"]*"\s*:\s*"([^"]*)"', obj_str)
+            return m.group(1) if m else ""
+        t = _field("title")
+        if t:
+            result["products"].append({
+                "title":          t,
+                "reason":         _field("reason"),
+                "url":            _field("url") or "#",
+                "category_emoji": _field("category_emoji") or "🛍️",
+            })
+
+    if result["message"] or result["products"]:
+        return result
+
+    # ── Total fallback: strip JSON noise, show best-effort plain text ─────────
+    plain = re.sub(r'[{}\[\]"\\]', "", text)
+    plain = re.sub(r'\s+', " ", plain).strip()
+    return {"message": plain or raw, "products": []}
 
 
 def run_shopper_analysis(query: str, product_data: dict) -> dict:

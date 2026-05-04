@@ -109,20 +109,23 @@ You are Amazon Rufus. Return ONLY valid JSON — no markdown, no text outside it
   ]
 }}
 
-Rules:
+CRITICAL JSON RULES — violations will break the parser:
+- Output ONLY the JSON object. Zero text before or after it.
+- No trailing commas anywhere (not after last product, not after last field)
+- Every key must be a plain string: "title", NOT "" or "titletitle"
+- Each product object has exactly these 4 keys: title, reason, url, category_emoji
 - 3 products minimum, 4 maximum
 - message under 100 words
 - product titles must be SPECIFIC (not generic)
 - Amazon URLs: spaces as +, keywords relevant to buyer's intent
-- category_emoji: pick the single most relevant emoji for the product
-- Valid JSON only — no trailing commas, no comments
+- category_emoji: single emoji character only, no spaces around it
 """
 
 FOLLOWUP_PROMPT = """Continue this Amazon shopping conversation.
 
 The shopper's latest message: "{query}"
 
-Return ONLY valid JSON:
+Return ONLY a valid JSON object — no text before or after it:
 {{
   "message": "[Continue naturally — answer their question or refine based on what they told you. Under 120 words.]",
   "products": [
@@ -130,11 +133,12 @@ Return ONLY valid JSON:
       "title": "[Specific product — refined based on new context from shopper]",
       "reason": "[Why it now fits better given what they told you]",
       "url": "https://www.amazon.com/s?k=[refined+search+keywords]",
-      "category_emoji": "[emoji]"
+      "category_emoji": "[single emoji only]"
     }}
   ]
 }}
 
+Rules: no trailing commas, each product has exactly title/reason/url/category_emoji keys.
 If they gave you more context (e.g. budget, size, use case), use it to give sharper product picks.
 If it's a general question with no product intent, products can be [].
 """
