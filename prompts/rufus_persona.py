@@ -139,9 +139,8 @@ If they gave you more context (e.g. budget, size, use case), use it to give shar
 If it's a general question with no product intent, products can be [].
 """
 
-SELLER_AUDIT_PROMPT = """You are conducting an AEO (Answer Engine Optimization) diagnostic
-on the Amazon product listing below, benchmarked against what Amazon's Rufus AI
-would prioritize when answering buyer questions in this category.
+SELLER_AUDIT_PROMPT = """You are an AEO (Answer Engine Optimization) specialist auditing an Amazon
+product listing against what Amazon's Rufus AI prioritizes when surfacing products to buyers.
 
 PRODUCT DATA:
 {product_data}
@@ -149,16 +148,45 @@ PRODUCT DATA:
 CATEGORY COMMON SENSE CONTEXT:
 {category_context}
 
-Score the listing across exactly 4 dimensions and return a single JSON object.
-Scoring rules:
-  1. aeo_alignment      (0–30): How well do title + bullets match real buyer search intents
-                                vs. raw keyword stuffing? Penalize generic claims heavily.
-  2. sentiment_gap      (0–25): Gap between listing promises and review reality.
-                                High gap = low score. No reviews available = score 12 (neutral).
-  3. contextual_authority (0–25): Does the listing cover the common-sense context
-                                   a knowledgeable buyer expects (ingredients, certifications,
-                                   comparisons, use-case specifics)?
-  4. listing_quality    (0–20): Structure, specificity, measurable claims, benefit-driven copy.
+SCORING CALIBRATION — read this before scoring:
+  • A top-100 Amazon bestseller with strong reviews typically scores 62–78 overall.
+  • A professionally optimized listing scores 75–88.
+  • A listing with keyword stuffing, vague claims, and no review backing scores 25–44.
+  • Score relative to this scale. Do NOT default to low scores for good listings.
+  • If a listing has real strengths (specific claims, good reviews, category coverage), reflect that.
+
+Score across 4 dimensions:
+
+1. aeo_alignment (0–30) — Does the copy answer natural-language buyer questions or just stuff keywords?
+   Rufus rewards intent-matching over keyword density.
+   26–30: Every bullet directly answers a buyer question with measurable specs and use-case framing
+   20–25: Most intents covered; specific claims present; minor vague language
+   13–19: Mix of intent-focused and generic copy; some keyword stuffing
+   6–12: Mostly generic marketing language; few specific intent matches
+   0–5:  Pure keyword stuffing; no meaningful intent alignment
+
+2. sentiment_gap (0–25) — How well do listing promises match actual customer experience?
+   Low gap = high score. No reviews available = score 18 (benefit of the doubt).
+   22–25: Reviews confirm every major claim; no contradictions
+   17–21: Broadly positive reviews; at most 1 minor unverified claim
+   11–16: 2–3 moderate gaps; some overstatements not backed by reviews
+   5–10:  Reviews contradict key claims (battery, size, durability, efficacy)
+   0–4:  Major claims are false or highly misleading per reviews
+
+3. contextual_authority (0–25) — Does the listing demonstrate expert-level knowledge?
+   Rufus surfaces listings that answer follow-up questions before they are asked.
+   22–25: Covers all category-relevant details buyers expect (specs, certs, compatibility, use cases)
+   17–21: Covers most expected context; missing 1 category-standard detail
+   11–16: Basic info present; 2–3 things a knowledgeable buyer would still need to ask
+   5–10:  Thin content; an expert buyer would have many unanswered questions
+   0–4:  Generic copy with almost no category-specific knowledge demonstrated
+
+4. listing_quality (0–20) — Structure, readability, measurable claims, benefit framing.
+   17–20: All bullets are benefit-driven, measurable, and scannable; title is clean and specific
+   13–16: Good structure; most bullets specific; a few vague claims
+   8–12:  Adequate; mix of specific and generic; title could be improved
+   3–7:   Poor structure; mostly vague; weak title
+   0–2:   No benefit framing; wall of keywords; unreadable
 
 Return ONLY this JSON (no markdown, no explanation outside it):
 {{
