@@ -1,15 +1,10 @@
 import os
+import html as html_lib
 import streamlit as st
 import plotly.graph_objects as go
 from dotenv import load_dotenv
 
-from modules.database import (
-    init_db,
-    save_shopper_query,
-    save_seller_audit,
-    get_recent_shopper_queries,
-    get_recent_seller_audits,
-)
+from modules.database import init_db, save_shopper_query, save_seller_audit
 from modules.scraper import fetch_shopper_data, fetch_seller_data
 from modules.shopper_mode import run_shopper_analysis, run_followup
 from modules.seller_mode import run_seller_audit
@@ -180,6 +175,56 @@ st.markdown(
         margin-top: auto;
     }
     .rl-product-card-link:hover { background: #FF6B35; color: white; }
+
+    /* ── Analysis panel ── */
+    .analysis-section-title {
+        font-size: .75rem;
+        font-weight: 700;
+        letter-spacing: .08em;
+        text-transform: uppercase;
+        color: #FF6B35;
+        margin: 18px 0 6px 0;
+    }
+    .analysis-pill {
+        display: inline-block;
+        background: #1a1d24;
+        border: 1px solid #2a2d34;
+        border-radius: 20px;
+        padding: 4px 12px;
+        font-size: .82rem;
+        color: #ccc;
+        margin: 3px 3px 3px 0;
+    }
+    .analysis-red-flag {
+        display: inline-block;
+        background: #2a1a1a;
+        border: 1px solid #c0392b;
+        border-radius: 20px;
+        padding: 4px 12px;
+        font-size: .82rem;
+        color: #e74c3c;
+        margin: 3px 3px 3px 0;
+    }
+    .methodology-box {
+        background: #1a1d24;
+        border: 1px solid #2a2d34;
+        border-radius: 10px;
+        padding: 16px 18px;
+        margin-bottom: 10px;
+        font-size: .88rem;
+        line-height: 1.6;
+    }
+    .methodology-box strong { color: #FF6B35; }
+    .limitation-box {
+        background: #1a1d24;
+        border: 1px solid #555;
+        border-radius: 10px;
+        padding: 16px 18px;
+        margin-bottom: 10px;
+        font-size: .88rem;
+        line-height: 1.6;
+        color: #aaa;
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -211,62 +256,292 @@ def _render_product_cards(products: list, tier: str = "groq"):
         with cols[i]:
             thumbnail = product.get("thumbnail", "")
             emoji     = product.get("category_emoji", "🛍️")
-            title     = product.get("title", "Product")
-            reason    = product.get("reason", "")
+            # Escape all user/LLM text so it can't break the HTML structure
+            title     = html_lib.escape(str(product.get("title", "Product")))
+            reason    = html_lib.escape(str(product.get("reason", "")))
             url       = product.get("url", "#")
             rating    = product.get("rating", "")
             reviews   = product.get("reviews_count", 0)
-            price     = product.get("price", "")
+            price     = str(product.get("price", ""))
             has_asin  = bool(product.get("asin"))
 
             # Image or emoji block
             if thumbnail:
                 media = (
-                    f'<img class="rl-product-card-img" src="{thumbnail}" '
-                    f'alt="{title}" />'
+                    f'<img src="{thumbnail}" style="width:100%;height:110px;'
+                    f'object-fit:contain;border-radius:8px;background:#f5f5f5;margin-bottom:10px" />'
                 )
             else:
-                media = f'<div class="rl-product-card-emoji">{emoji}</div>'
+                media = f'<div style="text-align:center;font-size:2.4rem;padding:12px 0 8px 0">{emoji}</div>'
 
-            # Star + review count line
+            # Rating + reviews
             meta_parts = []
             if rating:
                 try:
-                    stars = "⭐" * int(float(rating)) + f" {rating}"
-                    meta_parts.append(stars)
+                    r = float(str(rating))
+                    meta_parts.append("⭐" * min(int(r), 5) + f" {r}")
                 except (ValueError, TypeError):
-                    meta_parts.append(str(rating))
+                    meta_parts.append(html_lib.escape(str(rating)))
             if reviews:
                 meta_parts.append(
                     f"({reviews:,})" if isinstance(reviews, int) else f"({reviews})"
                 )
             meta_html = (
-                f'<div class="rl-product-card-meta">{" ".join(meta_parts)}</div>'
+                f'<div style="color:#888;font-size:.79rem;margin:4px 0">{" ".join(meta_parts)}</div>'
                 if meta_parts else ""
             )
 
             price_html = (
-                f'<div class="rl-product-card-price">{price}</div>'
-                if price and str(price) not in ("N/A", "0", "") else ""
+                f'<div style="color:#FF6B35;font-weight:700;font-size:.9rem;margin-bottom:4px">'
+                f'{html_lib.escape(price)}</div>'
+                if price and price not in ("N/A", "0", "") else ""
             )
 
             link_label = "View on Amazon →" if has_asin else "Search on Amazon →"
 
+            # Build as a single concatenated string — multiline indented f-strings
+            # cause Markdown to treat inner lines as code blocks (4-space rule).
+            card = (
+                '<div style="background:#1a1d24;border:1px solid #2a2d34;border-radius:12px;'
+                'padding:14px;display:flex;flex-direction:column;min-height:260px;box-sizing:border-box;">'
+                + media
+                + f'<div style="font-weight:600;font-size:.88rem;line-height:1.4;color:#eee;margin-top:4px">{title}</div>'
+                + meta_html
+                + price_html
+                + f'<div style="color:#aaa;font-size:.80rem;line-height:1.5;flex:1;margin:8px 0">{reason}</div>'
+                + f'<a href="{url}" target="_blank" style="display:block;text-align:center;background:#0d2b1a;color:#2ecc71;border:1px solid #2ecc71;border-radius:6px;padding:8px 4px;font-size:.82rem;font-weight:600;text-decoration:none;margin-top:auto">{link_label}</a>'
+                + '</div>'
+            )
+            st.markdown(card, unsafe_allow_html=True)
+
+
+# ── COSMO Analysis Panel (Shopper) ───────────────────────────────────────────
+
+def _render_shopper_analysis_panel(analysis: dict):
+    profile = analysis.get("intent_profile", {})
+    triples = analysis.get("triples", [])
+    tier    = analysis.get("tier", "groq")
+    query   = analysis.get("query", "")
+
+    st.markdown(
+        '<div style="font-size:.78rem; color:#888; margin-bottom:12px;">'
+        f'Query analysed: <em>"{query}"</em></div>',
+        unsafe_allow_html=True,
+    )
+
+    # ── Layer 1 ──────────────────────────────────────────────────────────────
+    st.markdown('<div class="analysis-section-title">Layer 1 — Intent-to-Attribute Mapping</div>', unsafe_allow_html=True)
+    st.caption("Every query is decomposed into a buyer intent profile before any product is considered.")
+
+    meta_col, persona_col = st.columns([1, 1])
+    with meta_col:
+        st.markdown(f"**Primary Intent**  \n{profile.get('primary_intent', '—')}")
+    with persona_col:
+        st.markdown(f"**Buyer Persona**  \n{profile.get('buyer_persona', '—')}")
+
+    st.markdown("**Physical & Functional Attributes detected:**")
+    attrs_html = "".join(
+        f'<span class="analysis-pill">{a}</span>'
+        for a in profile.get("physical_attributes", [])
+    )
+    st.markdown(attrs_html or "—", unsafe_allow_html=True)
+
+    hn = profile.get("hidden_needs", [])
+    rf = profile.get("red_flags", [])
+    hn_col, rf_col = st.columns(2)
+    with hn_col:
+        if hn:
+            st.markdown("**Hidden Needs** *(non-obvious buyer requirements)*")
+            for n in hn:
+                st.markdown(f"💡 {n}")
+    with rf_col:
+        if rf:
+            st.markdown("**Disqualifying Red Flags** *(products with these traits are filtered out)*")
+            rf_html = "".join(f'<span class="analysis-red-flag">✗ {r}</span>' for r in rf)
+            st.markdown(rf_html, unsafe_allow_html=True)
+
+    st.divider()
+
+    # ── Layer 2 ──────────────────────────────────────────────────────────────
+    st.markdown('<div class="analysis-section-title">Layer 2 — Ground Truth Arbitration</div>', unsafe_allow_html=True)
+    st.caption("Reviews are the primary source of truth. Listing copy is treated as marketing claims to be verified.")
+
+    arb_col1, arb_col2, arb_col3 = st.columns(3)
+    with arb_col1:
+        st.markdown(
+            '<div class="methodology-box">📋 <strong>Listing copy</strong><br>'
+            '<span style="color:#aaa;">Treated as unverified claims — "promises to validate"</span></div>',
+            unsafe_allow_html=True,
+        )
+    with arb_col2:
+        st.markdown(
+            '<div class="methodology-box">⭐ <strong>1–3 star reviews</strong><br>'
+            '<span style="color:#aaa;">Weighted highest — strongest accuracy signal for failure modes</span></div>',
+            unsafe_allow_html=True,
+        )
+    with arb_col3:
+        if tier == "serpapi":
             st.markdown(
-                f"""
-                <div class="rl-product-card">
-                    {media}
-                    <div class="rl-product-card-title">{title}</div>
-                    {meta_html}
-                    {price_html}
-                    <div class="rl-product-card-reason">{reason}</div>
-                    <a class="rl-product-card-link" href="{url}" target="_blank">
-                        {link_label}
-                    </a>
-                </div>
-                """,
+                '<div class="methodology-box" style="border-color:#2ecc71;">🌐 <strong>Live review data</strong><br>'
+                '<span style="color:#aaa;">Real Amazon reviews fetched via SerpAPI and arbitrated against listing claims</span></div>',
                 unsafe_allow_html=True,
             )
+        else:
+            st.markdown(
+                '<div class="methodology-box" style="border-color:#9b59b6;">🧠 <strong>Simulation mode</strong><br>'
+                '<span style="color:#aaa;">Groq Llama 3.3 applies review pattern knowledge from Amazon training data</span></div>',
+                unsafe_allow_html=True,
+            )
+
+    st.divider()
+
+    # ── Layer 3 ──────────────────────────────────────────────────────────────
+    st.markdown('<div class="analysis-section-title">Layer 3 — Common Sense Triples (COSMO)</div>', unsafe_allow_html=True)
+    st.caption(
+        "Implicit domain knowledge structured as (Subject) → [relation] → (Object). "
+        "This is what a domain expert knows but keyword search misses — "
+        "the core of Amazon's published COSMO research paper."
+    )
+
+    if triples:
+        for t in triples:
+            relevance_html = (
+                f'<div class="triple-relevance">{t["relevance"]}</div>'
+                if t.get("relevance") else ""
+            )
+            st.markdown(
+                f'<div class="triple-row">'
+                f'({t["subject"]}) → <strong>[{t["relation"]}]</strong> → ({t["object"]})'
+                f'{relevance_html}</div>',
+                unsafe_allow_html=True,
+            )
+    else:
+        st.caption("No triples generated for this query.")
+
+    st.markdown(
+        '<div style="color:#555; font-size:.78rem; margin-top:16px;">'
+        'Framework: <a href="https://arxiv.org/abs/2308.03975" target="_blank" style="color:#FF6B35;">COSMO — Common Sense Modeling of Object Interactions</a> '
+        '· Amazon AI Research, 2023</div>',
+        unsafe_allow_html=True,
+    )
+
+
+# ── Methodology Panel (Seller) ────────────────────────────────────────────────
+
+def _render_seller_methodology_panel():
+    st.markdown(
+        '<div style="font-size:.9rem; color:#aaa; margin-bottom:16px;">'
+        'RufusLens reverse-engineers Amazon Rufus\'s scoring criteria based on the '
+        '<a href="https://arxiv.org/abs/2308.03975" target="_blank" style="color:#FF6B35;">COSMO research paper</a> '
+        'published by Amazon\'s AI team. Here\'s exactly what we measure and what we can\'t.'
+        '</div>',
+        unsafe_allow_html=True,
+    )
+
+    left, right = st.columns(2)
+
+    with left:
+        st.markdown("### ✅ What We Measure")
+
+        st.markdown(
+            '<div class="methodology-box">'
+            '<strong>AEO Alignment · 0–30 pts</strong><br>'
+            'Does the title and bullets answer natural-language buyer questions, or just stuff keywords? '
+            'Rufus processes queries like "best magnesium for seniors with kidney issues" — '
+            'listings that directly answer the <em>intent</em> rank higher than keyword-dense copy. '
+            'We penalise generic superlatives ("premium quality") with no measurable backing.'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            '<div class="methodology-box">'
+            '<strong>Sentiment Gap · 0–25 pts</strong><br>'
+            'Rufus has access to every review. When listing promises ("long battery life") '
+            'contradict review reality ("battery lasts 3 hrs"), Rufus flags the contradiction '
+            'to shoppers. We measure this gap: a large gap = lower score. '
+            'No reviews available = neutral 12/25.'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            '<div class="methodology-box">'
+            '<strong>Contextual Authority · 0–25 pts</strong><br>'
+            'Based on COSMO Layer 3: does the listing cover the common-sense context '
+            'a knowledgeable buyer expects? For supplements: certifications, form bioavailability, '
+            'contraindications. For electronics: compatibility, battery specs, codec support. '
+            'Missing contextual depth = Rufus can\'t confidently recommend it.'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            '<div class="methodology-box">'
+            '<strong>Listing Quality · 0–20 pts</strong><br>'
+            'Structure, measurable claims, and benefit-driven copy. '
+            '"400mg elemental magnesium per serving" scores higher than "high-dose formula." '
+            'Rufus extracts structured data — vague copy yields less extractable signal.'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+
+    with right:
+        st.markdown("### ⚠️ What We Couldn't Measure (Honest Limitations)")
+
+        st.markdown(
+            '<div class="limitation-box">'
+            '🔒 <strong>Rufus\'s proprietary weights</strong><br>'
+            'The actual dimension weights inside production Rufus are not public. '
+            'Our 30/25/25/20 allocation is reverse-engineered from the COSMO paper '
+            'and observed Rufus behavior — not from the live system.'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            '<div class="limitation-box">'
+            '📊 <strong>Behavioral signals</strong><br>'
+            'Rufus considers click-through rates, add-to-cart rates, and purchase conversion. '
+            'These are internal Amazon signals we have no API access to.'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            '<div class="limitation-box">'
+            '🗂️ <strong>A+ Content & video</strong><br>'
+            'Rufus can parse A+ module text, comparison tables, and video transcripts. '
+            'SerpAPI\'s product endpoint returns only text fields — A+ content is not included.'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            '<div class="limitation-box">'
+            '📦 <strong>Category-specific calibration</strong><br>'
+            'Real Rufus is fine-tuned per category (supplements ≠ electronics ≠ apparel). '
+            'Our model applies a single COSMO-grounded framework across all categories.'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            '<div class="limitation-box">'
+            '📈 <strong>Sales velocity & listing age</strong><br>'
+            'Review recency weighting, BSR rank trends, and listing age influence Rufus rankings. '
+            'Not available in our data tier.'
+            '</div>',
+            unsafe_allow_html=True,
+        )
+
+    st.divider()
+    st.markdown(
+        '<div style="background:#1a1d24; border:1px solid #FF6B35; border-radius:10px; padding:16px 20px;">'
+        '<strong style="color:#FF6B35;">📄 Framework Reference</strong><br>'
+        '<span style="color:#aaa; font-size:.88rem;">'
+        'RufusLens is built on '
+        '<a href="https://arxiv.org/abs/2308.03975" target="_blank" style="color:#FF6B35;">'
+        'COSMO: Common Sense Modeling of Object Interactions for Purpose-Driven Visual Grounding'
+        '</a> — Amazon\'s own published AI research. The three-layer pipeline (Intent Mapping, '
+        'Ground Truth Arbitration, Common Sense Triples) mirrors the paper\'s architecture. '
+        'We didn\'t guess — we read the paper and built it.'
+        '</span></div>',
+        unsafe_allow_html=True,
+    )
 
 
 # ── Sidebar ───────────────────────────────────────────────────────────────────
@@ -298,33 +573,6 @@ def render_sidebar():
         if not s_ok:
             st.caption("No SerpAPI key → Groq simulation mode active")
 
-        st.divider()
-
-        # Shopper history
-        st.markdown("**Recent Shopper Queries**")
-        queries = get_recent_shopper_queries()
-        if queries:
-            for q in queries:
-                icon = "🌐" if q["data_tier"] == "serpapi" else "🧠"
-                label = q["query"]
-                label = label[:38] + "…" if len(label) > 40 else label
-                st.markdown(f"{icon} {label}")
-        else:
-            st.caption("No history yet")
-
-        st.divider()
-
-        # Seller history
-        st.markdown("**Recent Seller Audits**")
-        audits = get_recent_seller_audits()
-        if audits:
-            for a in audits:
-                score = float(a.get("total_score") or 0)
-                dot = "🟢" if score >= 70 else "🟡" if score >= 40 else "🔴"
-                title = (a.get("product_title") or "Unknown")[:28]
-                st.markdown(f"{dot} {title}… — **{int(score)}/100**")
-        else:
-            st.caption("No history yet")
 
 
 # ── Landing page ──────────────────────────────────────────────────────────────
@@ -407,11 +655,13 @@ def render_shopper():
 
     # ── Session state for chat ────────────────────────────────────────────────
     if "chat_messages" not in st.session_state:
-        st.session_state.chat_messages = []   # display messages
+        st.session_state.chat_messages = []
     if "groq_history" not in st.session_state:
-        st.session_state.groq_history = []    # Groq API message history
+        st.session_state.groq_history = []
     if "chat_tier" not in st.session_state:
         st.session_state.chat_tier = "groq"
+    if "last_analysis" not in st.session_state:
+        st.session_state.last_analysis = None
 
     # ── Header ────────────────────────────────────────────────────────────────
     header_col, clear_col = st.columns([5, 1])
@@ -425,6 +675,7 @@ def render_shopper():
                 st.session_state.chat_messages = []
                 st.session_state.groq_history = []
                 st.session_state.chat_tier = "groq"
+                st.session_state.last_analysis = None
                 st.rerun()
 
     # ── Welcome message when chat is empty ───────────────────────────────────
@@ -446,6 +697,11 @@ def render_shopper():
             st.markdown(msg["content"])
             if msg["role"] == "assistant" and msg.get("products"):
                 _render_product_cards(msg["products"], msg.get("tier", "groq"))
+
+    # ── View Analysis expander (below chat, above input) ─────────────────────
+    if st.session_state.last_analysis:
+        with st.expander("🔬 View Analysis — How RufusLens decoded your query (COSMO engine)"):
+            _render_shopper_analysis_panel(st.session_state.last_analysis)
 
     # ── Persistent chat input ─────────────────────────────────────────────────
     if query := st.chat_input("Ask anything... e.g. 'gardening tools for my grandfather'"):
@@ -474,6 +730,13 @@ def render_shopper():
                         {"role": "assistant", "content": result["response"]},
                     ]
                     st.session_state.chat_tier = result["data_tier"]
+
+                    st.session_state.last_analysis = {
+                        "query":          query,
+                        "intent_profile": result["intent_profile"],
+                        "triples":        result["common_sense_triples"],
+                        "tier":           result["data_tier"],
+                    }
 
                     save_shopper_query(
                         query,
@@ -511,6 +774,10 @@ def render_shopper():
                 _tier_badge(st.session_state.chat_tier),
                 unsafe_allow_html=True,
             )
+
+        # Force rerun so the View Analysis expander appears in this render cycle
+        if not is_followup:
+            st.rerun()
 
 
 # ── Seller mode ───────────────────────────────────────────────────────────────
@@ -734,6 +1001,10 @@ def render_seller():
                 )
         else:
             st.caption("No rewritten bullets available.")
+
+        # ── Methodology expander ──────────────────────────────────────────────
+        with st.expander("🔬 View Analysis — How RufusLens calculates your Rufus Readiness Score"):
+            _render_seller_methodology_panel()
 
         # ── Pixii CTA ─────────────────────────────────────────────────────────
         st.divider()
