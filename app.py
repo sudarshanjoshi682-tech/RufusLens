@@ -678,6 +678,11 @@ def render_shopper():
                 st.session_state.last_analysis = None
                 st.rerun()
 
+    # ── View Analysis expander (top — expands downward, no scroll needed) ──────
+    if st.session_state.last_analysis:
+        with st.expander("🔬 View Analysis — How RufusLens decoded your query (COSMO engine)"):
+            _render_shopper_analysis_panel(st.session_state.last_analysis)
+
     # ── Welcome message when chat is empty ───────────────────────────────────
     if not st.session_state.chat_messages:
         with st.chat_message("assistant", avatar="🔍"):
@@ -697,11 +702,6 @@ def render_shopper():
             st.markdown(msg["content"])
             if msg["role"] == "assistant" and msg.get("products"):
                 _render_product_cards(msg["products"], msg.get("tier", "groq"))
-
-    # ── View Analysis expander (below chat, above input) ─────────────────────
-    if st.session_state.last_analysis:
-        with st.expander("🔬 View Analysis — How RufusLens decoded your query (COSMO engine)"):
-            _render_shopper_analysis_panel(st.session_state.last_analysis)
 
     # ── Persistent chat input ─────────────────────────────────────────────────
     if query := st.chat_input("Ask anything... e.g. 'gardening tools for my grandfather'"):
